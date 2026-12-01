@@ -27,4 +27,5 @@ src-git onu_config https://github.com/naoki66/OpenWrt_ONU_CONFIG.git^3cb13560459
 src-git easytier https://github.com/EasyTier/luci-app-easytier.git^9c51d3f8d2bfcefd039f2ff2354c6a7674293a06
 src-git helloworld https://github.com/fw876/helloworld.git^67449c659329e92d683075962555d602c98978b3
 src-git --directory=luci-app-pushbot pushbot https://github.com/naoki66/luci-app-pushbot.git^d9f3f2b16584b5f040658ebb9d6c3e656fbec9b5
-src-git --root=deploy/openwrt ac_agent https://github.com/naoki66/OpenWrt_AC-Controller.git^2be00a01783d93650dd1321c362a46eff0dc56b9
+# deploy/openwrt does not exist in OpenWrt_AC-Controller at pinned commit 2be00a0.
+#src-git --root=deploy/openwrt ac_agent https://github.com/naoki66/OpenWrt_AC-Controller.git^2be00a01783d93650dd1321c362a46eff0dc56b9
