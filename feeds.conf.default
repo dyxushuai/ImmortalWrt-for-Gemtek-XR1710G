@@ -5,7 +5,7 @@
 # source. Its packages are still installed into the image, but the feed name
 # is omitted from /etc/apk/repositories.d/distfeeds.list so `apk update`
 # does not request a missing packages.adb.
-src-git packages https://github.com/immortalwrt/packages.git^f2aa920111eb5123715af5514921af01fc33e220
+src-git packages https://github.com/immortalwrt/packages.git^decf94639ffd6ddd26591c190b547c6b7eea150b
 # luci-theme-argon from jerrykuku, tracking the default branch so
 # `./scripts/feeds update -a` always pulls the latest theme instead of being
 # stuck on immortalwrt/luci's older copy. Listed before luci so scripts/feeds
@@ -14,7 +14,7 @@ src-git packages https://github.com/immortalwrt/packages.git^f2aa920111eb5123715
 # package path. The patches under patches/feeds/argon/ must be rebased whenever
 # upstream rewrites the files they touch.
 src-git --directory=luci-theme-argon argon https://github.com/jerrykuku/luci-theme-argon.git^a121960d2adbe9d57333db3f4e045467dcb375c9
-src-git luci https://github.com/immortalwrt/luci.git^a7b9db461581a6e9c638a67f3e525e717f66ed32
+src-git luci https://github.com/immortalwrt/luci.git^8724b54de3a760294aedeb10a29ffba7e44cca2f
 src-git routing https://github.com/openwrt/routing.git^ea8633da9c461a9bdc62a0323439d31180762e03
 src-git telephony https://github.com/openwrt/telephony.git^06feffc2c154993f555b43756ef7db6dd7e58225
 #src-git video https://github.com/openwrt/video.git
@@ -26,5 +26,5 @@ src-git onu_config https://github.com/naoki66/OpenWrt_ONU_CONFIG.git^3cb13560459
 #src-link custom /usr/src/openwrt/custom-feed
 src-git easytier https://github.com/EasyTier/luci-app-easytier.git^9c51d3f8d2bfcefd039f2ff2354c6a7674293a06
 src-git helloworld https://github.com/fw876/helloworld.git^67449c659329e92d683075962555d602c98978b3
-src-git --directory=luci-app-pushbot pushbot https://github.com/naoki66/luci-app-pushbot.git^3591659191b93870f777c8ea4aa296e41b5ad2ec
+src-git --directory=luci-app-pushbot pushbot https://github.com/naoki66/luci-app-pushbot.git^d9f3f2b16584b5f040658ebb9d6c3e656fbec9b5
 src-git --root=deploy/openwrt ac_agent https://github.com/naoki66/OpenWrt_AC-Controller.git^2be00a01783d93650dd1321c362a46eff0dc56b9
