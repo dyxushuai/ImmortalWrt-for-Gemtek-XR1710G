@@ -1,0 +1,81 @@
+From: Gilly <gilly@example.com>
+Date: Fri, 17 Apr 2026 00:00:00 +0000
+Subject: [PATCH] net: airoha: ppe: initialize PPE at TC block bind
+
+In bridge/AP mode, the software bridge FDB can be empty when forwarding is
+offloaded to switchdev. In that case no TC flower rule reaches the lazy PPE
+initialization path and the PPE remains unconfigured.
+
+Start PPE offload when fw4 binds the flow block to the Airoha device. The
+helper is idempotent and remains protected by the existing offload mutex.
+
+Signed-off-by: Gilly <gilly@example.com>
+---
+ drivers/net/ethernet/airoha/airoha_eth.c |  8 ++++++++
+ drivers/net/ethernet/airoha/airoha_eth.h |  1 +
+ drivers/net/ethernet/airoha/airoha_ppe.c | 13 +++++++++++++
+ 3 files changed, 22 insertions(+)
+
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.c b/drivers/net/ethernet/airoha/airoha_eth.c
+index 2c8e55ad1..749f9431f 100644
+--- a/drivers/net/ethernet/airoha/airoha_eth.c
++++ b/drivers/net/ethernet/airoha/airoha_eth.c
+@@ -3481,7 +3481,9 @@ static int airoha_dev_setup_tc_block(struct net_device *dev,
+ 				     struct flow_block_offload *f)
+ {
+ 	flow_setup_cb_t *cb = airoha_dev_setup_tc_block_cb;
++	struct airoha_gdm_dev *gdm_dev = netdev_priv(dev);
+ 	static LIST_HEAD(block_cb_list);
++	struct airoha_eth *eth = gdm_dev->eth;
+ 	struct flow_block_cb *block_cb;
+ 
+ 	if (f->binder_type != FLOW_BLOCK_BINDER_TYPE_CLSACT_INGRESS)
+@@ -3502,6 +3504,12 @@ static int airoha_dev_setup_tc_block(struct net_device *dev,
+ 		flow_block_cb_incref(block_cb);
+ 		flow_block_cb_add(block_cb, f);
+ 		list_add_tail(&block_cb->driver_list, &block_cb_list);
++		/*
++		 * Initialize PPE even when an offloaded bridge leaves the
++		 * software FDB empty and no flower rule reaches lazy setup.
++		 */
++		airoha_ppe_start_offload(eth);
++
+ 		return 0;
+ 	case FLOW_BLOCK_UNBIND:
+ 		block_cb = flow_block_cb_lookup(f->block, cb, dev);
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.h b/drivers/net/ethernet/airoha/airoha_eth.h
+index 56ad1236a..17df5ab6b 100644
+--- a/drivers/net/ethernet/airoha/airoha_eth.h
++++ b/drivers/net/ethernet/airoha/airoha_eth.h
+@@ -768,6 +768,7 @@ bool airoha_ppe_is_enabled(struct airoha_eth *eth, int index);
+ void airoha_ppe_check_skb(struct airoha_ppe_dev *dev, struct sk_buff *skb,
+ 			  u16 hash, bool rx_wlan);
+ int airoha_ppe_setup_tc_block_cb(struct airoha_ppe_dev *dev, void *type_data);
++void airoha_ppe_start_offload(struct airoha_eth *eth);
+ int airoha_ppe_init(struct airoha_eth *eth);
+ void airoha_ppe_deinit(struct airoha_eth *eth);
+ void airoha_ppe_init_upd_mem(struct airoha_gdm_dev *dev, const u8 *addr);
+diff --git a/drivers/net/ethernet/airoha/airoha_ppe.c b/drivers/net/ethernet/airoha/airoha_ppe.c
+index 597bcf09b..91f1b3f1a 100644
+--- a/drivers/net/ethernet/airoha/airoha_ppe.c
++++ b/drivers/net/ethernet/airoha/airoha_ppe.c
+@@ -127,6 +127,19 @@ void airoha_ppe_set_xmit_frame_size(struct airoha_gdm_dev *dev)
+ 		      __field_prep(FP_EGRESS_MTU_MASK(index), len));
+ }
+ 
++static int airoha_ppe_offload_setup(struct airoha_eth *eth);
++
++void airoha_ppe_start_offload(struct airoha_eth *eth)
++{
++	if (!test_bit(DEV_STATE_REGISTERED, &eth->state))
++		return;
++
++	mutex_lock(&flow_offload_mutex);
++	if (!rcu_access_pointer(eth->npu))
++		airoha_ppe_offload_setup(eth);
++	mutex_unlock(&flow_offload_mutex);
++}
++
+ static void airoha_ppe_hw_init(struct airoha_ppe *ppe)
+ {
+ 	u32 sram_ppe_num_data_entries = PPE_SRAM_NUM_ENTRIES, sram_num_entries;
