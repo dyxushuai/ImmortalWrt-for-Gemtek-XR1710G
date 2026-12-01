@@ -34,28 +34,9 @@ Signed-off-by: naoki66 <naoki66@qq.com>
  		u32 val[3];
 --- a/drivers/net/ethernet/airoha/airoha_ppe_debugfs.c
 +++ b/drivers/net/ethernet/airoha/airoha_ppe_debugfs.c
-@@ -167,11 +167,14 @@ static int airoha_ppe_debugfs_foe_show(struct seq_file *m, void *private,
- 		*((__be32 *)h_source) = cpu_to_be32(l2->src_mac_hi);
- 
- 		seq_printf(m, " eth=%pM->%pM etype=%04x data=%08x"
--			      " vlan=%d,%d ib1=%08x ib2=%08x"
--			      " packets=%llu bytes=%llu\n",
-+			      " vlan=%d,%d ib1=%08x ib2=%08x",
- 			   h_source, h_dest, l2->etype, data,
--			   l2->vlan1, l2->vlan2, hwe->ib1, ib2,
--			   stats.packets, stats.bytes);
-+			   l2->vlan1, l2->vlan2, hwe->ib1, ib2);
-+		if (airoha_ppe_flow_stats_available(ppe))
-+			seq_printf(m, " packets=%llu bytes=%llu\n",
-+				   stats.packets, stats.bytes);
-+		else
-+			seq_puts(m, " packets=n/a bytes=n/a\n");
- 	}
- 
- 	return 0;
-@@ -225,6 +228,23 @@ static int airoha_ppe_debugfs_config_show(struct seq_file *m, void *private)
+@@ -36,6 +36,23 @@ static void airoha_debugfs_ppe_print_tuple(struct seq_file *m,
+ 		seq_printf(m, ":%d", *dest_port);
  }
- DEFINE_SHOW_ATTRIBUTE(airoha_ppe_debugfs_config);
  
 +/* The per-entry counters live in a DMA region the NPU fills while it
 + * forwards a flow. Without a mapped stats window nothing ever updates
@@ -74,9 +55,28 @@ Signed-off-by: naoki66 <naoki66@qq.com>
 +	return available;
 +}
 +
- static int airoha_ppe_debugfs_summary_show(struct seq_file *m, void *private)
+ static int airoha_ppe_debugfs_foe_show(struct seq_file *m, void *private,
+ 				       bool bind)
  {
- 	static const char *const ppe_type_str[] = {
+@@ -167,11 +184,14 @@ static int airoha_ppe_debugfs_foe_show(struct seq_file *m, void *private,
+ 		*((__be32 *)h_source) = cpu_to_be32(l2->src_mac_hi);
+ 
+ 		seq_printf(m, " eth=%pM->%pM etype=%04x data=%08x"
+-			      " vlan=%d,%d ib1=%08x ib2=%08x"
+-			      " packets=%llu bytes=%llu\n",
++			      " vlan=%d,%d ib1=%08x ib2=%08x",
+ 			   h_source, h_dest, l2->etype, data,
+-			   l2->vlan1, l2->vlan2, hwe->ib1, ib2,
+-			   stats.packets, stats.bytes);
++			   l2->vlan1, l2->vlan2, hwe->ib1, ib2);
++		if (airoha_ppe_flow_stats_available(ppe))
++			seq_printf(m, " packets=%llu bytes=%llu\n",
++				   stats.packets, stats.bytes);
++		else
++			seq_puts(m, " packets=n/a bytes=n/a\n");
+ 	}
+ 
+ 	return 0;
 @@ -256,11 +276,16 @@ static int airoha_ppe_debugfs_summary_show(struct seq_file *m, void *private)
  	u32 entry_bound[ARRAY_SIZE(ppe_type_str)] = {};
  	struct airoha_ppe *ppe = m->private;
