@@ -4,6 +4,13 @@
 # Install the PON link watchdog cron entry.  Idempotent, so a flashed image
 # that already carries the entry is left untouched.
 
+case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
+gemtek,xr1710g|gemtek,xr1710g-ubi)
+	exit 0
+	;;
+esac
+[ -x /usr/sbin/ponctl ] || exit 0
+
 CRON_LINE='*/2 * * * * /usr/sbin/pon-link-watchdog'
 
 mkdir -p /etc/crontabs

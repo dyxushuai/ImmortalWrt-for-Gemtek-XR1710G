@@ -221,7 +221,9 @@ define Device/gemtek_xr1710g
   # lines use := and freeze $(firstword $(DEVICE_DTS)) at eval time.
   DEVICE_DTS := an7581-xr1710g
   $(call Device/gemtek_xr1710g-common)
-  SUPPORTED_DEVICES := gemtek,xr1710g
+  SUPPORTED_DEVICES := gemtek,xr1710g gemtek,xr1710g-ubi
+  DEVICE_COMPAT_VERSION := 1.0
+  # Legacy chainloader images used the -ubi board ID with compat version 1.0.
 endef
 TARGET_DEVICES += gemtek_xr1710g
 
