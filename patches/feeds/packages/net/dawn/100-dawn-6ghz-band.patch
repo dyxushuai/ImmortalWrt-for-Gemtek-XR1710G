@@ -3,10 +3,23 @@ Subject: [PATCH] dawn 6ghz band
 
 ---
 diff --git a/net/dawn/files/dawn.config b/net/dawn/files/dawn.config
-index 1154d2b..ee7e30e 100644
+index 1154d2b..0647e00 100644
 --- a/net/dawn/files/dawn.config
 +++ b/net/dawn/files/dawn.config
-@@ -78,3 +78,20 @@ config metric '802_11a'
+@@ -65,16 +65,33 @@
+ config metric '802_11a'
+ 	option initial_score '100'
+ 	option ht_support '5'
+ 	option vht_support '5'
+ 	option no_ht_support '0'
+ 	option no_vht_support '0'
+ 	option rssi '15'
+ 	option rssi_val '-60'
+ 	option low_rssi_val '-80'
+ 	option low_rssi '-15'
+ 	option chan_util '0'
+ 	option chan_util_val '140'
+ 	option max_chan_util '-15'
  	option max_chan_util_val '170'
  	option rssi_weight '0'
  	option rssi_center '-70'
