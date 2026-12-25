@@ -1,69 +1,83 @@
-name: Sync Upstream ImmortalWrt
+name: Audit Upstream XR1710G
 
 on:
-  schedule:
-    - cron: '0 19 */3 * *'
   workflow_dispatch:
-
-concurrency:
-  group: sync-upstream
-  cancel-in-progress: false
+    inputs:
+      upstream_repo:
+        description: 'Upstream GitHub repository (owner/name)'
+        required: false
+        default: 'naoki66/ImmortalWrt-for-Gemtek-XR1710G'
+        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  sync-upstream:
-    # Self-hosted runner on alex@10.10.30.6: GitHub-hosted minutes for this
-    # private repo are exhausted, self-hosted runners are not metered.
-    runs-on: [self-hosted, linux, x64]
-    env:
-      # Persistent clone owned by this job. It only ever holds tracked sources;
-      # the build artifacts of this repo live in a separate tree, so nothing
-      # generated can reach the sync commit.
-      SYNC_DIR: /home/alex/ci/sync-main
-      UPSTREAM_URL: https://github.com/immortalwrt/immortalwrt.git
+  audit-upstream:
+    runs-on: ubuntu-24.04
     steps:
-      - name: Sync upstream master into main
-        shell: bash
+      - name: Audit upstream commits, releases, OTA flags, Dropbear, and 1710.config
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO_URL: https://github.com/${{ github.repository }}.git
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_REPO: ${{ github.event.inputs.upstream_repo || 'naoki66/ImmortalWrt-for-Gemtek-XR1710G' }}
+        shell: bash
         run: |
-          set -euo pipefail
-          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
-          ghgit() { git -c "http.https://github.com/.extraheader=$AUTH" "$@"; }
+          set -Eeuo pipefail
+          commits_json="$(mktemp)"
+          releases_json="$(mktemp)"
+          cfg_file="$(mktemp)"
+          dropbear_mk="$(mktemp)"
+          trap 'rm -f "$commits_json" "$releases_json" "$cfg_file" "$dropbear_mk"' EXIT
 
-          mkdir -p "$(dirname "$SYNC_DIR")"
-          if [ ! -d "$SYNC_DIR/.git" ]; then
-            echo "== seeding $SYNC_DIR (full clone, slow path) =="
-            ghgit clone --no-single-branch "$REPO_URL" "$SYNC_DIR"
-          fi
+          gh api "repos/${UPSTREAM_REPO}/commits?per_page=30" > "$commits_json"
+          gh api "repos/${UPSTREAM_REPO}/releases?per_page=10" > "$releases_json"
+          gh api "repos/${UPSTREAM_REPO}/contents/1710.config" -H "Accept: application/vnd.github.raw+json" > "$cfg_file"
+          gh api "repos/${UPSTREAM_REPO}/contents/package/network/services/dropbear/Makefile" -H "Accept: application/vnd.github.raw+json" > "$dropbear_mk"
 
-          cd "$SYNC_DIR"
-          git remote set-url origin "$REPO_URL"
-          ghgit fetch --prune --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
-          git checkout --force -B main origin/main
-          git reset --hard origin/main
-          git clean -ffdxq
-          git config user.name "GitHub Actions"
-          git config user.email "actions@github.com"
+          python3 - "$UPSTREAM_REPO" "$commits_json" "$releases_json" "$cfg_file" "$dropbear_mk" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          import re
+          import sys
+          from pathlib import Path
 
-          git remote add upstream "$UPSTREAM_URL" 2>/dev/null ||
-            git remote set-url upstream "$UPSTREAM_URL"
-          git fetch --no-tags upstream master
+          repo, c_path, r_path, cfg_path, db_path = sys.argv[1:6]
+          commits = json.loads(Path(c_path).read_text())
+          releases = json.loads(Path(r_path).read_text())
+          cfg = Path(cfg_path).read_text()
+          db_mk = Path(db_path).read_text()
 
-          if git merge-base --is-ancestor upstream/master HEAD; then
-            echo "No upstream updates (main $(git rev-parse --short HEAD), upstream $(git rev-parse --short upstream/master))"
-            exit 0
-          fi
+          latest = commits[0] if commits else {}
+          l_sha = str(latest.get("sha", ""))[:10]
+          l_date = str(((latest.get("commit") or {}).get("committer") or {}).get("date", ""))
+          l_subj = str((latest.get("commit") or {}).get("message", "")).splitlines()[0] if commits else ""
 
-          echo "== merging upstream/master $(git rev-parse --short upstream/master) into main $(git rev-parse --short HEAD)"
-          if ! git merge --no-ff --no-edit -m "Merge upstream immortalwrt/immortalwrt into main" upstream/master; then
-            echo "::error::Merge conflicts need manual resolution"
-            git diff --name-only --diff-filter=U
-            exit 1
-          fi
+          xr_rel = next((r for r in releases if "xr1710g" in str(r.get("name", "")).lower()), releases[0] if releases else {})
+          body = str(xr_rel.get("body", ""))
+          ota_wipe = "OTA: wipe-config" in body
+          epoch_m = re.search(r"OTA:\s*config-epoch=(\d+)", body)
+          epoch = epoch_m.group(1) if epoch_m else "none"
 
-          echo "== pushing $(git rev-parse --short HEAD) to main =="
-          ghgit push origin HEAD:main
+          ver_m = re.search(r"^PKG_VERSION:=(\S+)", db_mk, re.MULTILINE)
+          rel_m = re.search(r"^PKG_RELEASE:=(\S+)", db_mk, re.MULTILINE)
+          db_ver = ver_m.group(1) if ver_m else "unknown"
+          db_rel = rel_m.group(1) if rel_m else "unknown"
+
+          required = ("mwan3", "haproxy", "luci-app-mwan3helper", "pdnsd-alt")
+          missing = [p for p in required if f"CONFIG_PACKAGE_{p}=y" not in cfg]
+
+          keywords = ("macvlan", "flowtable", "naoki66_app", "luci-app-airoha", "mt7996", "pon-link-watchdog", "xr1710g", "dropbear", "ppe")
+          print(f"## Upstream Audit: `{repo}`")
+          print()
+          print(f"- Latest commit: `{l_sha}` ({l_date}) {l_subj}")
+          print(f"- Latest XR1710G release: `{xr_rel.get('tag_name', '')}` ({xr_rel.get('published_at', '')}) | `ota_wipe_config={ota_wipe}` | `config_epoch={epoch}`")
+          print(f"- Upstream Dropbear: `{db_ver}-r{db_rel}` (CVE-2026-146431 fixed in `>= 2026.95`)")
+          print(f"- Stock `1710.config` missing required packages: `{', '.join(missing) if missing else 'none'}`")
+          print()
+          print("### Patch-triage overlap commits")
+          for entry in commits:
+              subj = str((entry.get("commit") or {}).get("message", "")).splitlines()[0]
+              hits = [kw for kw in keywords if kw in subj.lower()]
+              if hits:
+                  print(f"- `{str(entry.get('sha', ''))[:10]}` [{', '.join(hits)}] {subj}")
+          PY
+          cat "$GITHUB_STEP_SUMMARY"

@@ -3,6 +3,11 @@ name: Build XR1710G Firmware
 on:
   workflow_dispatch:
     inputs:
+      config_seed:
+        description: 'Config seed path relative to repo root'
+        required: false
+        default: '1710.config'
+        type: string
       release_type:
         description: 'Release Type'
         required: true
@@ -49,7 +54,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: dl
-          key: xr1710g-dl-${{ hashFiles('feeds.conf.default', '1710.config') }}
+          key: xr1710g-dl-${{ hashFiles('feeds.conf.default', github.event.inputs.config_seed || '1710.config') }}
           restore-keys: |
             xr1710g-dl-
 
@@ -92,7 +97,7 @@ jobs:
             --workdir /workspace \
             xr1710g-openwrt-builder:ubuntu-24.04 \
             bash -Eeuo pipefail -lc '
-              cp 1710.config .config
+              cp "${{ github.event.inputs.config_seed || '\''1710.config'\'' }}" .config
               make defconfig
               BUILD_DATE="${{ steps.version.outputs.date }}" \
               BUILD_ID="${{ steps.version.outputs.build_id }}" \
@@ -100,7 +105,7 @@ jobs:
               VERSION_NUMBER="${{ steps.version.outputs.version_number }}" \
               VERSION_CODE="${{ steps.version.outputs.version_code }}" \
               bash scripts/set-build-version.sh .config
-              ./scripts/validate-config-selection.sh 1710.config .config
+              ./scripts/validate-config-selection.sh "${{ github.event.inputs.config_seed || '\''1710.config'\'' }}" .config
               bash scripts/check-distfeeds.sh
               bash scripts/check-gemtek-profile-isolation.sh --config .config
             '
@@ -115,6 +120,21 @@ jobs:
             xr1710g-openwrt-builder:ubuntu-24.04 \
             bash -Eeuo pipefail -lc 'make download -j"$(nproc)"'
 
+      - name: Prepare kernel and check Airoha macvlan offload
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --env HOME=/tmp \
+            --volume "$GITHUB_WORKSPACE:/workspace" \
+            --workdir /workspace \
+            xr1710g-openwrt-builder:ubuntu-24.04 \
+            bash -Eeuo pipefail -lc '
+              make target/linux/prepare -j"$(nproc)" BUILD_LOG=1 2>&1 | tee kernel-prepare.log
+              kernel_dirs=(build_dir/target-aarch64_cortex-a53_musl/linux-airoha_an7581/linux-*)
+              [[ ${#kernel_dirs[@]} -eq 1 && -d "${kernel_dirs[0]}" ]]
+              ./scripts/check-airoha-macvlan-offload.sh "${kernel_dirs[0]}"
+            '
+
       - name: Build Firmware
         run: |
           docker run --rm \
@@ -126,6 +146,8 @@ jobs:
             bash -Eeuo pipefail -o pipefail -lc 'make -j"$(nproc)" world BUILD_LOG=1 2>&1 | tee build.log'
 
       - name: Validate build
+        env:
+          CONFIG_SEED: ${{ github.event.inputs.config_seed || '1710.config' }}
         run: |
           ./scripts/validate-migration-firmware.sh
           bash scripts/check-firmware-artifacts.sh --config .config --directory bin/targets/airoha/an7581

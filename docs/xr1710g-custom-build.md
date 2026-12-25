@@ -23,6 +23,10 @@ Keep the `wan` / `eth1` netdev guard in `target/linux/airoha/an7581/base-files/e
 
 Run `python3 tests/validate-xr1710g-layout.py`, both shell tests under `tests/`, `sh scripts/check-pon-link-watchdog.sh`, the configuration selection check, `scripts/check-distfeeds.sh`, and `scripts/check-gemtek-profile-isolation.sh` before building. After building, run `scripts/validate-migration-firmware.sh` and `scripts/check-firmware-artifacts.sh`.
 
+For repeatable local Docker builds, run `./scripts/build-xr1710g-local.sh --prepare-only` first (runs feed sync, patch/layout checks, config gates, download, kernel prepare, and Airoha macvlan offload verification), then `./scripts/build-xr1710g-local.sh` for the full image and artifact checks. Useful flags include `--dry-run`, `--config-seed <path>`, `--skip-download`, and `--jobs <N>`.
+
+The end-to-end household router upgrade procedure (upstream audit, preflight, verified backup, `sysupgrade -T` stage-check, authorization gate, and post-upgrade verification) lives in `~/code/github.com/dyxushuai/home/docs/router-upgrade-workflow.md` with helper CLI `~/code/github.com/dyxushuai/home/scripts/router-upgrade/xr1710g_upgrade.py`.
+
 ## Live upgrade gate
 
 Building an image does not authorize flashing it. Before an explicitly approved on-site upgrade:

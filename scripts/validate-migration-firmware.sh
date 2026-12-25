@@ -7,8 +7,9 @@ package_dir="$repo_root/bin/packages/aarch64_cortex-a53/base"
 
 "$repo_root/scripts/validate-migration-package-imports.sh"
 
+config_seed="${CONFIG_SEED:-$repo_root/1710.config}"
 "$repo_root/scripts/validate-config-selection.sh" \
-	"$repo_root/1710.config" \
+	"$config_seed" \
 	"$repo_root/.config"
 
 python3 "$repo_root/tests/validate-xr1710g-layout.py"
