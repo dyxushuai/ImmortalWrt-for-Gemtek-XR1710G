@@ -13,6 +13,7 @@ config_seed="${CONFIG_SEED:-$repo_root/1710.config}"
 	"$repo_root/.config"
 
 python3 "$repo_root/tests/validate-xr1710g-layout.py"
+"$repo_root/tests/validate-xr1710g-wifi-defaults.sh"
 
 firmware=("$target_dir"/*-gemtek_xr1710g-squashfs-sysupgrade.itb)
 manifests=("$target_dir"/*-gemtek_xr1710g.manifest)

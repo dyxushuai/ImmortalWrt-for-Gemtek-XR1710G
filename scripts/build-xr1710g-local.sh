@@ -24,6 +24,7 @@ Options:
   --ccache-dir <path>   Bind-mount shared ccache directory into /workspace/.ccache
   --prepare-only        Stop after kernel prepare and Airoha macvlan offload checks
   --skip-download       Skip `make download` (reuse populated dl/)
+  --skip-feeds-update   Skip `./scripts/feeds update -a` (reuse current feeds)
   --jobs <N>            Parallel make jobs (default: nproc)
   --docker              Run inside Docker builder image (default on host)
   --in-container        Run build steps directly in current environment
@@ -191,6 +192,7 @@ run_step ./tests/validate-config-selection.sh
 run_step ./tests/validate-migration-package-imports.sh
 run_step python3 tests/validate-xr1710g-layout.py
 run_step sh scripts/check-pon-link-watchdog.sh
+run_step ./tests/validate-xr1710g-wifi-defaults.sh
 
 # 7: configure and stamp build version (Asia/Shanghai)
 run_step cp "$seed_path" .config

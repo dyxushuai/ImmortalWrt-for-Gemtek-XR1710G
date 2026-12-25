@@ -5,6 +5,20 @@
 
 [ "$(board_name)" = "gemtek,xr1710g" ] || exit 0
 
+has_existing_wireless_config() {
+	local ssid
+	uci -q get wireless.radio0 >/dev/null 2>&1 || return 1
+	if uci -q get system.@imm_init[0].lang >/dev/null 2>&1; then
+		return 0
+	fi
+	ssid="$(uci -q get wireless.default_radio0.ssid 2>/dev/null)"
+	[ -n "$ssid" ] && [ "$ssid" != "ImmortalWrt-2G" ] && [ "$ssid" != "OpenWrt" ]
+}
+
+if has_existing_wireless_config; then
+	exit 0
+fi
+
 config_load wireless
 
 changed=0
