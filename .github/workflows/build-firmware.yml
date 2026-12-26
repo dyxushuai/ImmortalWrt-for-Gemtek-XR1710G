@@ -47,6 +47,7 @@ jobs:
       - name: Run build validation checks
         run: |
           ./tests/validate-config-selection.sh
+          ./scripts/validate-config-selection.sh 1710.config 1710.config
           ./tests/validate-migration-package-imports.sh
           python3 tests/validate-xr1710g-layout.py --config-seed 1710.config
           sh scripts/check-pon-link-watchdog.sh

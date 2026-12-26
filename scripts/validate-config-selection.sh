@@ -58,14 +58,29 @@ if ((forbidden_count > 0)); then
 fi
 
 seed_opt="$(tr -d '\r' <"$seed_file" | grep -E '^CONFIG_TARGET_OPTIMIZATION=' | tail -n 1 || true)"
+seed_default_opt="$(tr -d '\r' <"$seed_file" | grep -E '^CONFIG_DEFAULT_TARGET_OPTIMIZATION=' | tail -n 1 || true)"
 if [[ -n "$seed_opt" ]]; then
+	opt_val="${seed_opt#CONFIG_TARGET_OPTIMIZATION=}"
+	default_val="${seed_default_opt#CONFIG_DEFAULT_TARGET_OPTIMIZATION=}"
+	if [[ -z "$seed_default_opt" || "$opt_val" != "$default_val" ]]; then
+		for req in CONFIG_DEVEL=y CONFIG_TARGET_OPTIONS=y; do
+			if ! tr -d '\r' <"$seed_file" | grep -Fx "$req" >/dev/null; then
+				echo "Custom CONFIG_TARGET_OPTIMIZATION requires $req in seed config" >&2
+				exit 1
+			fi
+			if ! grep -Fqx "$req" "$expanded_config"; then
+				echo "Custom CONFIG_TARGET_OPTIMIZATION requires $req in expanded config" >&2
+				exit 1
+			fi
+		done
+	fi
 	if ! grep -Fqx "$seed_opt" "$expanded_config"; then
 		echo "Selected optimization config is missing: $seed_opt" >&2
 		exit 1
 	fi
 fi
 
-if tr -d '\r' <"$seed_file" | grep -Fqx '# CONFIG_USE_LTO is not set'; then
+if tr -d '\r' <"$seed_file" | grep -Fx '# CONFIG_USE_LTO is not set' >/dev/null; then
 	if grep -Fqx 'CONFIG_USE_LTO=y' "$expanded_config"; then
 		echo "Forbidden global LTO is enabled: CONFIG_USE_LTO=y" >&2
 		exit 1
