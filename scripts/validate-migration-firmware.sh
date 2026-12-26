@@ -12,7 +12,7 @@ config_seed="${CONFIG_SEED:-$repo_root/1710.config}"
 	"$config_seed" \
 	"$repo_root/.config"
 
-python3 "$repo_root/tests/validate-xr1710g-layout.py"
+python3 "$repo_root/tests/validate-xr1710g-layout.py" --config-seed "$config_seed"
 "$repo_root/tests/validate-xr1710g-wifi-defaults.sh"
 
 firmware=("$target_dir"/*-gemtek_xr1710g-squashfs-sysupgrade.itb)
@@ -46,6 +46,8 @@ required_packages=(
 	ddns-scripts-dnspod
 	ddns-scripts-services
 	dropbear
+	fit-check-sign
+	flock
 	haproxy
 	htop
 	kmod-macvlan

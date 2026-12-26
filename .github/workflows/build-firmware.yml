@@ -1,6 +1,12 @@
 name: Build XR1710G Firmware
 
 on:
+  push:
+    branches:
+      - 'build/**'
+  pull_request:
+    branches:
+      - 'master'
   workflow_dispatch:
     inputs:
       config_seed:
@@ -25,7 +31,24 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Run build validation checks
+        run: |
+          ./tests/validate-config-selection.sh
+          ./tests/validate-migration-package-imports.sh
+          python3 tests/validate-xr1710g-layout.py --config-seed 1710.config
+          sh scripts/check-pon-link-watchdog.sh
+          ./tests/validate-xr1710g-wifi-defaults.sh
+
   build:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     permissions:
       contents: write

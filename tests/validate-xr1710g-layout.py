@@ -1,12 +1,24 @@
 #!/usr/bin/env python3
 """Protect the legacy chainloader profile from the new OpenWrt U-Boot layout."""
 
+import argparse
 import re
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument(
+    "--config-seed",
+    default="1710.config",
+    help="Config seed path relative to repo root, or absolute (default: 1710.config)",
+)
+args = parser.parse_args()
+seed_path = Path(args.config_seed)
+if not seed_path.is_absolute():
+    seed_path = root / seed_path
+
 image = (root / "target/linux/airoha/image/an7581.mk").read_text()
-seed = (root / "1710.config").read_text()
+seed = seed_path.read_text()
 dts = (root / "target/linux/airoha/dts/an7581-xr1710g.dts").read_text()
 
 legacy = re.search(r"^define Device/gemtek_xr1710g\n(.*?)^endef$", image, re.M | re.S)

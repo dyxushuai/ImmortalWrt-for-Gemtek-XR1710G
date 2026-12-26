@@ -2,7 +2,8 @@
 set -Eeuo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-image_tag="xr1710g-openwrt-builder:ubuntu-24.04"
+dockerfile_hash="$(sha256sum "$repo_root/tools/docker/openwrt-build/Dockerfile" | cut -c1-12)"
+image_tag="xr1710g-openwrt-builder:ubuntu-24.04-${dockerfile_hash}"
 config_seed="1710.config"
 dl_dir=""
 ccache_dir=""
@@ -20,7 +21,7 @@ usage() {
 Usage: scripts/build-xr1710g-local.sh [options]
 
 Options:
-  --config-seed <path>  Config seed relative to repo root or absolute (default: 1710.config)
+  --config-seed <path>  Config seed path inside repo root (relative or absolute; default: 1710.config)
   --dl-dir <path>       Bind-mount shared download cache into /workspace/dl
   --ccache-dir <path>   Bind-mount shared ccache directory into /workspace/.ccache
   --prepare-only        Stop after kernel prepare and Airoha macvlan offload checks
@@ -107,12 +108,24 @@ if [[ -z "$jobs" ]]; then
 fi
 [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || { echo "invalid --jobs value: $jobs" >&2; exit 2; }
 
+repo_real="$(realpath "$repo_root")"
 if [[ "$config_seed" = /* ]]; then
-	seed_path="$config_seed"
+	seed_candidate="$config_seed"
 else
-	seed_path="$repo_root/$config_seed"
+	seed_candidate="$repo_root/$config_seed"
 fi
-[[ -f "$seed_path" ]] || { echo "config seed not found: $seed_path" >&2; exit 1; }
+[[ -f "$seed_candidate" ]] || { echo "config seed not found: $seed_candidate" >&2; exit 1; }
+seed_real="$(realpath "$seed_candidate")"
+case "$seed_real" in
+	"$repo_real"/*)
+		config_seed="${seed_real#"$repo_real"/}"
+		seed_path="$repo_root/$config_seed"
+		;;
+	*)
+		echo "ERROR: --config-seed must resolve inside repo root ($repo_real): $config_seed" >&2
+		exit 1
+		;;
+esac
 
 run_step() {
 	if (( dry_run == 1 )); then
@@ -223,14 +236,14 @@ fi
 # 6: pre-config validation tests
 run_step ./tests/validate-config-selection.sh
 run_step ./tests/validate-migration-package-imports.sh
-run_step python3 tests/validate-xr1710g-layout.py
+run_step python3 tests/validate-xr1710g-layout.py --config-seed "$config_seed"
 run_step sh scripts/check-pon-link-watchdog.sh
 run_step ./tests/validate-xr1710g-wifi-defaults.sh
 
 # 7: configure and stamp build version (Asia/Shanghai)
 run_step cp "$seed_path" .config
 run_step make defconfig
-build_date="$(TZ=Asia/Shanghai date +'%Y%m%d')"
+build_date="$(TZ=Asia/Shanghai git show -s --format=%cd --date=format-local:%Y%m%d HEAD)"
 repo_commit="$(git rev-parse --short=8 HEAD)"
 build_id="${build_date}-${repo_commit}"
 if (( dry_run == 1 )); then
