@@ -56,3 +56,40 @@ fi
 grep -Fqx \
 	"Forbidden package config is enabled: CONFIG_PACKAGE_luci-ssl=y" \
 	"$work_dir/forbidden.stderr"
+
+cat >"$work_dir/config.opt.seed" <<'EOF'
+CONFIG_PACKAGE_alpha=y
+CONFIG_TARGET_OPTIMIZATION="-O2 -pipe -mcpu=cortex-a53+crc"
+# CONFIG_USE_LTO is not set
+EOF
+
+cat >"$work_dir/config.opt.bad" <<'EOF'
+CONFIG_PACKAGE_alpha=y
+CONFIG_TARGET_OPTIMIZATION="-Os -pipe -mcpu=cortex-a53"
+# CONFIG_USE_LTO is not set
+EOF
+
+if "$validator" "$work_dir/config.opt.seed" "$work_dir/config.opt.bad" 	>"$work_dir/opt.stdout" 2>"$work_dir/opt.stderr"; then
+	echo "Expected drifted CONFIG_TARGET_OPTIMIZATION to fail validation" >&2
+	exit 1
+fi
+grep -Fqx 'Selected optimization config is missing: CONFIG_TARGET_OPTIMIZATION="-O2 -pipe -mcpu=cortex-a53+crc"' "$work_dir/opt.stderr"
+
+cat >"$work_dir/config.lto.bad" <<'EOF'
+CONFIG_PACKAGE_alpha=y
+CONFIG_TARGET_OPTIMIZATION="-O2 -pipe -mcpu=cortex-a53+crc"
+CONFIG_USE_LTO=y
+EOF
+
+if "$validator" "$work_dir/config.opt.seed" "$work_dir/config.lto.bad" 	>"$work_dir/lto.stdout" 2>"$work_dir/lto.stderr"; then
+	echo "Expected forbidden CONFIG_USE_LTO=y to fail validation" >&2
+	exit 1
+fi
+grep -Fqx 'Forbidden global LTO is enabled: CONFIG_USE_LTO=y' "$work_dir/lto.stderr"
+
+cat >"$work_dir/config.opt.ok" <<'EOF'
+CONFIG_PACKAGE_alpha=y
+CONFIG_TARGET_OPTIMIZATION="-O2 -pipe -mcpu=cortex-a53+crc"
+# CONFIG_USE_LTO is not set
+EOF
+"$validator" "$work_dir/config.opt.seed" "$work_dir/config.opt.ok"

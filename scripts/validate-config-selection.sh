@@ -57,4 +57,19 @@ if ((forbidden_count > 0)); then
 	exit 1
 fi
 
+seed_opt="$(tr -d '\r' <"$seed_file" | grep -E '^CONFIG_TARGET_OPTIMIZATION=' | tail -n 1 || true)"
+if [[ -n "$seed_opt" ]]; then
+	if ! grep -Fqx "$seed_opt" "$expanded_config"; then
+		echo "Selected optimization config is missing: $seed_opt" >&2
+		exit 1
+	fi
+fi
+
+if tr -d '\r' <"$seed_file" | grep -Fqx '# CONFIG_USE_LTO is not set'; then
+	if grep -Fqx 'CONFIG_USE_LTO=y' "$expanded_config"; then
+		echo "Forbidden global LTO is enabled: CONFIG_USE_LTO=y" >&2
+		exit 1
+	fi
+fi
+
 printf 'Validated %d selected package configs\n' "$selected_count"

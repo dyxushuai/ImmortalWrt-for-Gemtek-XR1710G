@@ -31,6 +31,7 @@ RUN apt-get update \
 		python3 \
 		python3-pyelftools \
 		python3-setuptools \
+		qemu-user \
 		qemu-utils \
 		rsync \
 		swig \

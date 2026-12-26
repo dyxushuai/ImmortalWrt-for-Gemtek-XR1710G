@@ -106,6 +106,21 @@ for pattern in \
 	fi
 done
 
+haproxy_bin="$repo_root/build_dir/target-aarch64_cortex-a53_musl/root-airoha/usr/sbin/haproxy"
+if [[ ! -f "$haproxy_bin" ]]; then
+	echo "Packaged HAProxy binary not found: $haproxy_bin" >&2
+	exit 1
+fi
+haproxy_file="$(file -b "$haproxy_bin")"
+if [[ "$haproxy_file" != *"ARM aarch64"* ]]; then
+	echo "Unexpected HAProxy binary architecture ($haproxy_file)" >&2
+	exit 1
+fi
+if grep -aFq '__gcov_init' "$haproxy_bin"; then
+	echo "Packaged HAProxy binary contains __gcov_init instrumentation!" >&2
+	exit 1
+fi
+
 test -f "$target_dir/sha256sums"
 (
 	cd "$target_dir"

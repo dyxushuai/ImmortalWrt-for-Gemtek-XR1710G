@@ -14,6 +14,7 @@ rebuild_image=0
 in_container=0
 dry_run=0
 allow_dirty=0
+enable_pgo=1
 jobs=""
 
 usage() {
@@ -31,6 +32,7 @@ Options:
   --docker              Run inside Docker builder image (default on host)
   --in-container        Run build steps directly in current environment
   --rebuild-image       Force rebuilding the Docker builder image
+  --no-pgo              Skip automated two-stage QEMU PGO+LTO rebuild for HAProxy
   --allow-dirty         Allow building with uncommitted changes to tracked files
   --dry-run             Print ordered pipeline commands without executing them
   -h, --help            Show this help message
@@ -81,6 +83,10 @@ while (( $# > 0 )); do
 			;;
 		--rebuild-image)
 			rebuild_image=1
+			shift
+			;;
+		--no-pgo)
+			enable_pgo=0
 			shift
 			;;
 		--allow-dirty)
@@ -196,6 +202,7 @@ if (( in_container == 0 && dry_run == 0 )); then
 	(( prepare_only == 1 )) && forward_args+=(--prepare-only)
 	(( skip_download == 1 )) && forward_args+=(--skip-download)
 	(( skip_feeds_update == 1 )) && forward_args+=(--skip-feeds-update)
+	(( enable_pgo == 0 )) && forward_args+=(--no-pgo)
 	(( allow_dirty == 1 )) && forward_args+=(--allow-dirty)
 	exec docker run "${docker_args[@]}" "$image_tag" \
 		bash ./scripts/build-xr1710g-local.sh "${forward_args[@]}"
@@ -293,10 +300,16 @@ fi
 # 11: full build and artifact validation
 if (( dry_run == 1 )); then
 	echo "[DRY-RUN] make -j$jobs world BUILD_LOG=1 2>&1 | tee build.log"
+	if (( enable_pgo == 1 )); then
+		echo "[DRY-RUN] ./scripts/pgo-haproxy.sh --jobs $jobs"
+	fi
 	echo "[DRY-RUN] CONFIG_SEED=$seed_path ./scripts/validate-migration-firmware.sh"
 	echo "[DRY-RUN] bash scripts/check-firmware-artifacts.sh --config .config --directory bin/targets/airoha/an7581"
 else
 	make -j"$jobs" world BUILD_LOG=1 2>&1 | tee build.log
+	if (( enable_pgo == 1 )); then
+		./scripts/pgo-haproxy.sh --jobs "$jobs"
+	fi
 	CONFIG_SEED="$seed_path" ./scripts/validate-migration-firmware.sh
 	bash scripts/check-firmware-artifacts.sh --config .config --directory bin/targets/airoha/an7581
 fi

@@ -26,6 +26,11 @@ on:
       release_notes:
         description: 'Release Notes'
         required: false
+      enable_haproxy_pgo:
+        description: 'Run offline QEMU two-stage PGO+LTO for HAProxy'
+        required: false
+        default: true
+        type: boolean
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -46,6 +51,8 @@ jobs:
           python3 tests/validate-xr1710g-layout.py --config-seed 1710.config
           sh scripts/check-pon-link-watchdog.sh
           ./tests/validate-xr1710g-wifi-defaults.sh
+          bash -n scripts/build-xr1710g-local.sh scripts/pgo-haproxy.sh scripts/validate-config-selection.sh scripts/validate-migration-firmware.sh
+          ./scripts/build-xr1710g-local.sh --dry-run
 
   build:
     if: github.event_name == 'workflow_dispatch'
@@ -181,6 +188,17 @@ jobs:
             --workdir /workspace \
             xr1710g-openwrt-builder:ubuntu-24.04 \
             bash -Eeuo pipefail -o pipefail -lc 'make -j"$(nproc)" world BUILD_LOG=1 2>&1 | tee build.log'
+
+      - name: Build HAProxy PGO+LTO and repack firmware
+        if: ${{ inputs.enable_haproxy_pgo != false }}
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --env HOME=/tmp \
+            --volume "$GITHUB_WORKSPACE:/workspace" \
+            --workdir /workspace \
+            xr1710g-openwrt-builder:ubuntu-24.04 \
+            bash -Eeuo pipefail -lc './scripts/pgo-haproxy.sh --jobs "$(nproc)"'
 
       - name: Validate build
         env:
