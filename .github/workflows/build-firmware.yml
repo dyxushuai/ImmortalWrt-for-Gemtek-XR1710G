@@ -62,7 +62,7 @@ jobs:
         id: version
         shell: bash
         run: |
-          build_date=$(TZ=Asia/Shanghai date +'%Y%m%d')
+          build_date=$(TZ=Asia/Shanghai git show -s --format=%cd --date=format-local:%Y%m%d HEAD)
           repo_commit=$(git rev-parse --short=8 HEAD)
           build_id="${build_date}-${repo_commit}"
 
