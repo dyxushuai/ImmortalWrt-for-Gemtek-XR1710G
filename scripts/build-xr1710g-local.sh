@@ -165,8 +165,12 @@ cd "$repo_root"
 if [[ -L staging_dir/host/bin/ldconfig ]]; then
 	ld_target="$(readlink staging_dir/host/bin/ldconfig)"
 	if [[ "$ld_target" == /* && "$ld_target" != "$repo_root/"* ]]; then
-		echo "Removing host-polluted staging_dir/host (ldconfig -> $ld_target)"
-		rm -rf staging_dir/host tmp/.prereq*
+		if (( dry_run == 1 )); then
+			echo "[DRY-RUN] rm -rf staging_dir/host tmp/.prereq* (ldconfig -> $ld_target)"
+		else
+			echo "Removing host-polluted staging_dir/host (ldconfig -> $ld_target)"
+			rm -rf staging_dir/host tmp/.prereq*
+		fi
 	fi
 fi
 

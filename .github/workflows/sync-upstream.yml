@@ -65,7 +65,7 @@ jobs:
           required = ("mwan3", "haproxy", "luci-app-mwan3helper", "pdnsd-alt")
           missing = [p for p in required if f"CONFIG_PACKAGE_{p}=y" not in cfg]
 
-          keywords = ("macvlan", "flowtable", "naoki66_app", "luci-app-airoha", "mt7996", "pon-link-watchdog", "xr1710g", "dropbear", "ppe")
+          keywords = ("macvlan", "flowtable", "naoki66_app", "luci-app-airoha", "mt7996", "pon-link-watchdog", "xr1710g", "dropbear", "ppe", "wifi-defaults", "uci-defaults")
           print(f"## Upstream Audit: `{repo}`")
           print()
           print(f"- Latest commit: `{l_sha}` ({l_date}) {l_subj}")
@@ -76,7 +76,7 @@ jobs:
           print("### Patch-triage overlap commits")
           for entry in commits:
               subj = str((entry.get("commit") or {}).get("message", "")).splitlines()[0]
-              hits = [kw for kw in keywords if kw in subj.lower()]
+              hits = [kw for kw in keywords if re.search(rf"(?<![a-z0-9_]){re.escape(kw)}(?![a-z0-9_])", subj.lower())]
               if hits:
                   print(f"- `{str(entry.get('sha', ''))[:10]}` [{', '.join(hits)}] {subj}")
           PY

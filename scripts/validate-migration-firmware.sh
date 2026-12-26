@@ -69,7 +69,7 @@ required_packages=(
 )
 
 for package in "${required_packages[@]}"; do
-	if ! grep -Fq "$package - " "${manifests[0]}"; then
+	if ! awk -v pkg="$package" '$1 == pkg && $2 == "-" { found = 1; exit } END { exit !found }' "${manifests[0]}"; then
 		echo "Required package is missing from the firmware: $package" >&2
 		exit 1
 	fi
@@ -85,7 +85,7 @@ for package in \
 	openssh-sk-helper \
 	luci-ssl \
 	luci-ssl-openssl; do
-	if grep -Fq "$package - " "${manifests[0]}"; then
+	if awk -v pkg="$package" '$1 == pkg && $2 == "-" { found = 1; exit } END { exit !found }' "${manifests[0]}"; then
 		echo "Excluded package is present in the firmware: $package" >&2
 		exit 1
 	fi

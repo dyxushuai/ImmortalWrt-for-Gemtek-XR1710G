@@ -4,6 +4,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 script_03="$repo_root/package/network/config/airoha-an7581-mt7996-board/files/etc/uci-defaults/03_wireless"
 script_17="$repo_root/target/linux/airoha/an7581/base-files/etc/uci-defaults/17-xr1710g-wifi-defaults"
+hotplug_20="$repo_root/target/linux/airoha/an7581/base-files/etc/hotplug.d/ieee80211/20-xr1710g-wifi-defaults"
 
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
@@ -37,7 +38,7 @@ config_get() {
 config_foreach() {
 	local cb="$1"
 	local type="$2"
-	if [ "$type" = "wifi-device" ]; then
+	if [ "$type" = "wifi-device" ] && [ "${FAKE_HAS_RADIO0:-0}" = "1" ]; then
 		"$cb" radio0
 		"$cb" radio1
 		"$cb" radio2
@@ -111,15 +112,23 @@ run_case() {
 	local imm_lang="$5"
 	local script_path="$6"
 	local label="$7"
+	local expected_rc="${8:-0}"
 	local log_file="$tmpdir/${case_name}_${label}.log"
 
 	: > "$log_file"
+	local rc=0
 	PATH="$tmpdir/bin:$PATH" \
 	UCI_LOG="$log_file" \
 	FAKE_HAS_RADIO0="$has_radio0" \
 	FAKE_DEFAULT_SSID="$default_ssid" \
 	FAKE_IMM_INIT_LANG="$imm_lang" \
-	sh "$script_path"
+	sh "$script_path" || rc=$?
+
+	if [ "$rc" -ne "$expected_rc" ]; then
+		echo "FAIL [$case_name/$label]: expected exit $expected_rc, got $rc" >&2
+		cat "$log_file" >&2
+		exit 1
+	fi
 
 	local set_count
 	set_count="$(grep -c '^set ' "$log_file" || true)"
@@ -130,13 +139,13 @@ run_case() {
 			cat "$log_file" >&2
 			exit 1
 		fi
-		echo "PASS [$case_name/$label]: exit 0, 0 uci set calls"
+		echo "PASS [$case_name/$label]: exit $rc, 0 uci set calls"
 	else
 		if [ "$set_count" -eq 0 ]; then
 			echo "FAIL [$case_name/$label]: expected uci set calls on fresh boot, got 0" >&2
 			exit 1
 		fi
-		echo "PASS [$case_name/$label]: exit 0, $set_count uci set calls"
+		echo "PASS [$case_name/$label]: exit $rc, $set_count uci set calls"
 	fi
 }
 
@@ -177,5 +186,75 @@ assert_log_contains "$log17" "set wireless.radio1.htmode=EHT160"
 assert_log_contains "$log17" "set wireless.radio2.country=US"
 assert_log_contains "$log17" "set wireless.radio2.tx_queue_data2_burst=6.0"
 assert_log_contains "$log17" "commit wireless"
+
+# Case 4: preserved router config (custom SSID, empty system.@imm_init[0].lang)
+run_case "case4_custom_ssid_no_imm_lang" preserve 1 "saisai" "" "$tmpdir/03_wireless" "03_wireless"
+run_case "case4_custom_ssid_no_imm_lang" preserve 1 "saisai" "" "$tmpdir/17-xr1710g-wifi-defaults" "17-xr1710g-wifi-defaults"
+
+# Case 5: no radio0 / no wireless config yet
+# 03_wireless exits 0 without touching UCI; 17-xr1710g-wifi-defaults exits 1 (found_6g=0) so hotplug retries it.
+run_case "case5_no_radio0" preserve 0 "" "" "$tmpdir/03_wireless" "03_wireless" 0
+run_case "case5_no_radio0" preserve 0 "" "" "$tmpdir/17-xr1710g-wifi-defaults" "17-xr1710g-wifi-defaults" 1
+
+# Case 6: hotplug 20-xr1710g-wifi-defaults behavior
+cat <<'STUB' > "$tmpdir/bin/ubus"
+#!/bin/sh
+printf '%s\n' "$*" >> "$UBUS_LOG"
+exit "${FAKE_UBUS_RC:-0}"
+STUB
+chmod +x "$tmpdir/bin/ubus"
+
+sed -e "s|/etc/uci-defaults/17-xr1710g-wifi-defaults|$tmpdir/17-xr1710g-wifi-defaults|g" \
+    "$hotplug_20" > "$tmpdir/20-xr1710g-wifi-defaults"
+
+write_hotplug_target() {
+	cat <<'STUB' > "$tmpdir/17-xr1710g-wifi-defaults"
+#!/bin/sh
+echo "invoked" >> "$HOTPLUG_INVOKE_LOG"
+exit 0
+STUB
+	chmod +x "$tmpdir/17-xr1710g-wifi-defaults"
+}
+
+run_hotplug_case() {
+	local subcase="$1"
+	local action="$2"
+	local ubus_rc="$3"
+	local expect_invoked="$4"
+	local expect_kept="$5"
+	local invoke_log="$tmpdir/case6_${subcase}_invoke.log"
+	local ubus_log="$tmpdir/case6_${subcase}_ubus.log"
+
+	write_hotplug_target
+	: > "$invoke_log"
+	: > "$ubus_log"
+
+	PATH="$tmpdir/bin:$PATH" \
+	ACTION="$action" \
+	FAKE_UBUS_RC="$ubus_rc" \
+	HOTPLUG_INVOKE_LOG="$invoke_log" \
+	UBUS_LOG="$ubus_log" \
+	sh "$tmpdir/20-xr1710g-wifi-defaults"
+
+	local invoked=0
+	[ -s "$invoke_log" ] && invoked=1
+	if [ "$invoked" -ne "$expect_invoked" ]; then
+		echo "FAIL [case6_hotplug_20_wifi_defaults/$subcase]: expected invoked=$expect_invoked, got $invoked" >&2
+		exit 1
+	fi
+
+	local kept=0
+	[ -e "$tmpdir/17-xr1710g-wifi-defaults" ] && kept=1
+	if [ "$kept" -ne "$expect_kept" ]; then
+		echo "FAIL [case6_hotplug_20_wifi_defaults/$subcase]: expected kept=$expect_kept, got $kept" >&2
+		exit 1
+	fi
+
+	echo "PASS [case6_hotplug_20_wifi_defaults/$subcase]: exit 0, invoked=$invoked, kept=$kept"
+}
+
+run_hotplug_case "remove" remove 0 0 1
+run_hotplug_case "add_ubus_fail" add 1 1 1
+run_hotplug_case "add_ubus_ok" add 0 1 0
 
 echo "PASS: all XR1710G wifi defaults assertions succeeded"

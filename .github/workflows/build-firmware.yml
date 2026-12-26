@@ -87,25 +87,39 @@ jobs:
           ./tests/validate-migration-package-imports.sh
           python3 tests/validate-xr1710g-layout.py
           sh scripts/check-pon-link-watchdog.sh
+          ./tests/validate-xr1710g-wifi-defaults.sh
 
       - name: Configure
+        env:
+          CONFIG_SEED: ${{ github.event.inputs.config_seed || '1710.config' }}
+          BUILD_DATE: ${{ steps.version.outputs.date }}
+          BUILD_ID: ${{ steps.version.outputs.build_id }}
+          REPO_COMMIT: ${{ steps.version.outputs.repo_commit }}
+          VERSION_NUMBER: ${{ steps.version.outputs.version_number }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             --env HOME=/tmp \
+            --env CONFIG_SEED \
+            --env BUILD_DATE \
+            --env BUILD_ID \
+            --env REPO_COMMIT \
+            --env VERSION_NUMBER \
+            --env VERSION_CODE \
             --volume "$GITHUB_WORKSPACE:/workspace" \
             --workdir /workspace \
             xr1710g-openwrt-builder:ubuntu-24.04 \
             bash -Eeuo pipefail -lc '
-              cp "${{ github.event.inputs.config_seed || '\''1710.config'\'' }}" .config
+              cp "$CONFIG_SEED" .config
               make defconfig
-              BUILD_DATE="${{ steps.version.outputs.date }}" \
-              BUILD_ID="${{ steps.version.outputs.build_id }}" \
-              REPO_COMMIT="${{ steps.version.outputs.repo_commit }}" \
-              VERSION_NUMBER="${{ steps.version.outputs.version_number }}" \
-              VERSION_CODE="${{ steps.version.outputs.version_code }}" \
+              BUILD_DATE="$BUILD_DATE" \
+              BUILD_ID="$BUILD_ID" \
+              REPO_COMMIT="$REPO_COMMIT" \
+              VERSION_NUMBER="$VERSION_NUMBER" \
+              VERSION_CODE="$VERSION_CODE" \
               bash scripts/set-build-version.sh .config
-              ./scripts/validate-config-selection.sh "${{ github.event.inputs.config_seed || '\''1710.config'\'' }}" .config
+              ./scripts/validate-config-selection.sh "$CONFIG_SEED" .config
               bash scripts/check-distfeeds.sh
               bash scripts/check-gemtek-profile-isolation.sh --config .config
             '
