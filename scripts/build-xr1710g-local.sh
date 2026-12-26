@@ -12,6 +12,7 @@ skip_feeds_update=0
 rebuild_image=0
 in_container=0
 dry_run=0
+allow_dirty=0
 jobs=""
 
 usage() {
@@ -29,6 +30,7 @@ Options:
   --docker              Run inside Docker builder image (default on host)
   --in-container        Run build steps directly in current environment
   --rebuild-image       Force rebuilding the Docker builder image
+  --allow-dirty         Allow building with uncommitted changes to tracked files
   --dry-run             Print ordered pipeline commands without executing them
   -h, --help            Show this help message
 USAGE_TXT
@@ -80,6 +82,10 @@ while (( $# > 0 )); do
 			rebuild_image=1
 			shift
 			;;
+		--allow-dirty)
+			allow_dirty=1
+			shift
+			;;
 		--dry-run)
 			dry_run=1
 			shift
@@ -118,6 +124,28 @@ run_step() {
 	fi
 }
 
+# Enforce clean tracked worktree unless --allow-dirty is explicitly set.
+if ! git -C "$repo_root" diff --quiet || ! git -C "$repo_root" diff --cached --quiet; then
+	if (( dry_run == 1 )); then
+		echo "[DRY-RUN] tracked files have uncommitted changes (would fail without --allow-dirty)"
+	elif (( allow_dirty == 0 )); then
+		echo "ERROR: tracked files have uncommitted changes; commit changes or pass --allow-dirty" >&2
+		exit 1
+	else
+		echo "WARNING: proceeding with uncommitted tracked changes (--allow-dirty)" >&2
+	fi
+elif (( dry_run == 1 )); then
+	echo "[DRY-RUN] tracked worktree clean"
+fi
+untracked_count="$(git -C "$repo_root" ls-files --others --exclude-standard | wc -l | tr -d ' ')"
+if (( untracked_count > 0 )); then
+	if (( dry_run == 1 )); then
+		echo "[DRY-RUN] ${untracked_count} untracked file(s) present (allowed)"
+	else
+		echo "INFO: ${untracked_count} untracked file(s) present (allowed)" >&2
+	fi
+fi
+
 if (( in_container == 0 && dry_run == 0 )); then
 	if (( rebuild_image == 1 )) || ! docker image inspect "$image_tag" >/dev/null 2>&1; then
 		docker build --tag "$image_tag" "$repo_root/tools/docker/openwrt-build"
@@ -155,6 +183,7 @@ if (( in_container == 0 && dry_run == 0 )); then
 	(( prepare_only == 1 )) && forward_args+=(--prepare-only)
 	(( skip_download == 1 )) && forward_args+=(--skip-download)
 	(( skip_feeds_update == 1 )) && forward_args+=(--skip-feeds-update)
+	(( allow_dirty == 1 )) && forward_args+=(--allow-dirty)
 	exec docker run "${docker_args[@]}" "$image_tag" \
 		bash ./scripts/build-xr1710g-local.sh "${forward_args[@]}"
 fi

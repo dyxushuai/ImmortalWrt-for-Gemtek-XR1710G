@@ -51,7 +51,7 @@ jobs:
           l_date = str(((latest.get("commit") or {}).get("committer") or {}).get("date", ""))
           l_subj = str((latest.get("commit") or {}).get("message", "")).splitlines()[0] if commits else ""
 
-          xr_rel = next((r for r in releases if "xr1710g" in str(r.get("name", "")).lower()), releases[0] if releases else {})
+          xr_rel = next((r for r in releases if "xr1710g" in str(r.get("name", "")).lower() or "xr1710g" in str(r.get("body", "")).lower()), releases[0] if releases else {})
           body = str(xr_rel.get("body", ""))
           ota_wipe = "OTA: wipe-config" in body
           epoch_m = re.search(r"OTA:\s*config-epoch=(\d+)", body)

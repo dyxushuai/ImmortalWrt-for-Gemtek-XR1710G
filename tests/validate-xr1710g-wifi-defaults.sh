@@ -196,7 +196,7 @@ run_case "case4_custom_ssid_no_imm_lang" preserve 1 "saisai" "" "$tmpdir/17-xr17
 run_case "case5_no_radio0" preserve 0 "" "" "$tmpdir/03_wireless" "03_wireless" 0
 run_case "case5_no_radio0" preserve 0 "" "" "$tmpdir/17-xr1710g-wifi-defaults" "17-xr1710g-wifi-defaults" 1
 
-# Case 6: hotplug 20-xr1710g-wifi-defaults behavior
+# Case 6: hotplug 20-xr1710g-wifi-defaults executing real rewritten 17-xr1710g-wifi-defaults
 cat <<'STUB' > "$tmpdir/bin/ubus"
 #!/bin/sh
 printf '%s\n' "$*" >> "$UBUS_LOG"
@@ -207,39 +207,57 @@ chmod +x "$tmpdir/bin/ubus"
 sed -e "s|/etc/uci-defaults/17-xr1710g-wifi-defaults|$tmpdir/17-xr1710g-wifi-defaults|g" \
     "$hotplug_20" > "$tmpdir/20-xr1710g-wifi-defaults"
 
-write_hotplug_target() {
-	cat <<'STUB' > "$tmpdir/17-xr1710g-wifi-defaults"
-#!/bin/sh
-echo "invoked" >> "$HOTPLUG_INVOKE_LOG"
-exit 0
-STUB
-	chmod +x "$tmpdir/17-xr1710g-wifi-defaults"
-}
+cp "$tmpdir/17-xr1710g-wifi-defaults" "$tmpdir/17-xr1710g-wifi-defaults.real"
+chmod +x "$tmpdir/17-xr1710g-wifi-defaults.real"
 
 run_hotplug_case() {
 	local subcase="$1"
 	local action="$2"
-	local ubus_rc="$3"
-	local expect_invoked="$4"
-	local expect_kept="$5"
-	local invoke_log="$tmpdir/case6_${subcase}_invoke.log"
+	local has_radio0="$3"
+	local default_ssid="$4"
+	local imm_lang="$5"
+	local ubus_rc="$6"
+	local expect_mode="$7"
+	local expect_ubus_called="$8"
+	local expect_kept="$9"
+	local uci_log="$tmpdir/case6_${subcase}_uci.log"
 	local ubus_log="$tmpdir/case6_${subcase}_ubus.log"
 
-	write_hotplug_target
-	: > "$invoke_log"
+	cp -p "$tmpdir/17-xr1710g-wifi-defaults.real" "$tmpdir/17-xr1710g-wifi-defaults"
+	: > "$uci_log"
 	: > "$ubus_log"
 
 	PATH="$tmpdir/bin:$PATH" \
 	ACTION="$action" \
-	FAKE_UBUS_RC="$ubus_rc" \
-	HOTPLUG_INVOKE_LOG="$invoke_log" \
+	UCI_LOG="$uci_log" \
 	UBUS_LOG="$ubus_log" \
+	FAKE_HAS_RADIO0="$has_radio0" \
+	FAKE_DEFAULT_SSID="$default_ssid" \
+	FAKE_IMM_INIT_LANG="$imm_lang" \
+	FAKE_UBUS_RC="$ubus_rc" \
 	sh "$tmpdir/20-xr1710g-wifi-defaults"
 
-	local invoked=0
-	[ -s "$invoke_log" ] && invoked=1
-	if [ "$invoked" -ne "$expect_invoked" ]; then
-		echo "FAIL [case6_hotplug_20_wifi_defaults/$subcase]: expected invoked=$expect_invoked, got $invoked" >&2
+	local set_count
+	set_count="$(grep -c '^set ' "$uci_log" || true)"
+	if [ "$expect_mode" = "preserve" ]; then
+		if [ "$set_count" -ne 0 ]; then
+			echo "FAIL [case6_hotplug_20_wifi_defaults/$subcase]: expected 0 uci set calls, got $set_count" >&2
+			cat "$uci_log" >&2
+			exit 1
+		fi
+	else
+		if [ "$set_count" -eq 0 ]; then
+			echo "FAIL [case6_hotplug_20_wifi_defaults/$subcase]: expected >0 uci set calls, got 0" >&2
+			cat "$uci_log" >&2
+			exit 1
+		fi
+	fi
+
+	local ubus_called=0
+	[ -s "$ubus_log" ] && ubus_called=1
+	if [ "$ubus_called" -ne "$expect_ubus_called" ]; then
+		echo "FAIL [case6_hotplug_20_wifi_defaults/$subcase]: expected ubus_called=$expect_ubus_called, got $ubus_called" >&2
+		cat "$ubus_log" >&2
 		exit 1
 	fi
 
@@ -250,11 +268,12 @@ run_hotplug_case() {
 		exit 1
 	fi
 
-	echo "PASS [case6_hotplug_20_wifi_defaults/$subcase]: exit 0, invoked=$invoked, kept=$kept"
+	echo "PASS [case6_hotplug_20_wifi_defaults/$subcase]: exit 0, uci_set=$set_count, ubus_called=$ubus_called, kept=$kept"
 }
 
-run_hotplug_case "remove" remove 0 0 1
-run_hotplug_case "add_ubus_fail" add 1 1 1
-run_hotplug_case "add_ubus_ok" add 0 1 0
+run_hotplug_case "remove" remove 1 "ImmortalWrt-2G" "" 0 preserve 0 1
+run_hotplug_case "add_no_radio0" add 0 "" "" 0 preserve 0 1
+run_hotplug_case "add_defaults_ubus_fail" add 1 "ImmortalWrt-2G" "" 1 apply 1 1
+run_hotplug_case "add_preserve_ubus_ok" add 1 "saisai" "" 0 preserve 1 0
 
 echo "PASS: all XR1710G wifi defaults assertions succeeded"
